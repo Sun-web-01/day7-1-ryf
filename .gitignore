@@ -1,0 +1,9 @@
+venv/
+__pycache__/
+*.py[cod]
+database/*.db
+database/*.db-shm
+database/*.db-wal
+config/runtime_secret.txt
+*.log
+.playwright-cli/

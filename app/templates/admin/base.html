@@ -1,0 +1,36 @@
+{% extends "../base.html" %}
+{% block content %}
+<div class="admin-app">
+    <aside class="admin-sidebar" data-admin-sidebar>
+        <a class="admin-logo" href="/admin/"><span>D</span><div><b>瞭望与问数</b><small>管理控制台</small></div></a>
+        {% for group in admin_menu_groups %}
+        <div class="nav-section-label">{{ group["category"] }}</div>
+        <nav class="admin-nav" aria-label="{{ group['category'] }}">
+            {% for item in group["items"] %}
+            <a href="{{ item['route'] }}" data-admin-link class="{% if active_menu == item['code'] %}active{% end %}">
+                <i class="layui-icon {{ item['icon'] }}"></i><span>{{ item["title"] }}</span>
+            </a>
+            {% end %}
+        </nav>
+        {% end %}
+        <div class="admin-version"><span></span> v3.0 · 全功能版</div>
+    </aside>
+    <div class="admin-main">
+        <header class="admin-topbar">
+            <button class="sidebar-toggle" type="button" data-sidebar-toggle aria-label="打开导航"><i class="layui-icon layui-icon-spread-left"></i></button>
+            <div><p class="section-kicker compact">管理控制台</p><h1>{{ page_title }}</h1></div>
+            <div class="topbar-actions">
+                <div class="system-online"><span></span><b>系统运行正常</b></div>
+                <time data-live-clock>--:--:--</time>
+                <div class="admin-profile"><span>{{ user["username"][0] }}</span><div><b>{{ user["username"] }}</b><small>{{ user["role_name"] }}</small></div></div>
+                <a class="logout-button" href="/admin/logout" title="退出登录"><i class="layui-icon layui-icon-logout"></i></a>
+            </div>
+        </header>
+        <main class="admin-content">
+            {% if flash_message %}<div class="flash-message {{ flash_level }}" role="status"><i class="layui-icon {% if flash_level == 'error' %}layui-icon-close-fill{% else %}layui-icon-ok-circle{% end %}"></i>{{ flash_message }}</div>{% end %}
+            {% block admin_content %}{% end %}
+        </main>
+    </div>
+    <button class="sidebar-backdrop" data-sidebar-backdrop aria-label="关闭导航"></button>
+</div>
+{% end %}

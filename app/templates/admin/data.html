@@ -1,0 +1,395 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% macro render_tree_item(catalog) %}
+<li>
+    <div class="tree-node" onclick="selectCatalog({{ catalog.id }})">
+        <span class="tree-icon layui-icon layui-icon-folder"></span>
+        <span class="tree-name">{{ catalog.name }}</span>
+        <span class="tree-actions">
+            <a href="javascript:editCatalog({{ catalog.id }})">编辑</a>
+            <a href="javascript:deleteCatalog({{ catalog.id }})">删除</a>
+        </span>
+    </div>
+    {% if catalog.children %}
+    <ul>
+        {% for child in catalog.children %}
+        {{ render_tree_item(child) }}
+        {% end %}
+    </ul>
+    {% end %}
+</li>
+{% end %}
+
+{% macro render_tree_options(catalog) %}
+<option value="{{ catalog.id }}">{{ catalog.name }}</option>
+{% if catalog.children %}
+{% for child in catalog.children %}
+{{ render_tree_options(child) }}
+{% end %}
+{% end %}
+{% end %}
+
+<div class="layui-card">
+    <div class="layui-card-header">
+        <h2>数据仓库 - 数据资产目录</h2>
+        <p class="subtitle">管理数据目录、文件与元数据</p>
+    </div>
+    <div class="layui-card-body">
+        <div class="grid-panel">
+            <div class="grid-panel-left">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>数据目录</h3>
+                        <button class="layui-btn layui-btn-primary" id="addCatalogBtn">新增目录</button>
+                    </div>
+                    <div class="tree-panel">
+                        <ul class="layui-tree" id="catalogTree">
+                            {% for catalog in tree %}
+                            {{ render_tree_item(catalog) }}
+                            {% end %}
+                            {% if not tree %}
+                            <li class="empty">暂无数据目录</li>
+                            {% end %}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-panel-right">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>
+                            {% if selected_catalog %}{{ selected_catalog.name }} - {% end %}文件列表
+                        </h3>
+                        <button class="layui-btn layui-btn-primary" id="addFileBtn">新增文件</button>
+                    </div>
+                    <div class="stats-bar">
+                        <span>已上传: {{ file_stats.get('uploaded', 0) }}</span>
+                        <span>已处理: {{ file_stats.get('processed', 0) }}</span>
+                        <span>已归档: {{ file_stats.get('archived', 0) }}</span>
+                    </div>
+                    <div class="search-bar">
+                        <div class="layui-inline">
+                            <input type="text" id="keyword" placeholder="搜索文件名" class="layui-input" value="{{ keyword or '' }}">
+                        </div>
+                        <div class="layui-inline">
+                            <select id="status" class="layui-input">
+                                <option value="">全部状态</option>
+                                <option value="uploaded" {% if selected_status == 'uploaded' %}selected{% end %}>已上传</option>
+                                <option value="processed" {% if selected_status == 'processed' %}selected{% end %}>已处理</option>
+                                <option value="archived" {% if selected_status == 'archived' %}selected{% end %}>已归档</option>
+                            </select>
+                        </div>
+                        <button class="layui-btn" id="searchBtn">搜索</button>
+                    </div>
+                    <table class="layui-table">
+                        <thead>
+                            <tr>
+                                <th>文件名</th>
+                                <th>目录</th>
+                                <th>类型</th>
+                                <th>大小</th>
+                                <th>状态</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for file in files %}
+                            <tr>
+                                <td>{{ file.name }}</td>
+                                <td>{{ file.catalog_name or '-' }}</td>
+                                <td>{{ file.file_type or '-' }}</td>
+                                <td>{{ file.file_size }} B</td>
+                                <td>
+                                    <span class="status-tag {% if file.status == 'uploaded' %}status-pending{% elif file.status == 'processed' %}status-enabled{% else %}status-disabled{% end %}">
+                                        {{ '已上传' if file.status == 'uploaded' else '已处理' if file.status == 'processed' else '已归档' }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="operation-btns">
+                                        <a class="layui-btn layui-btn-xs" onclick="editFile({{ file.id }})">编辑</a>
+                                        <a class="layui-btn layui-btn-xs layui-btn-danger" onclick="deleteFile({{ file.id }})">删除</a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% end %}
+                            {% if not files %}
+                            <tr><td colspan="6" class="empty">暂无文件</td></tr>
+                            {% end %}
+                        </tbody>
+                    </table>
+                    {% if total > page_size %}
+                    <div class="pagination">
+                        <a href="?page=1" {% if page == 1 %}class="disabled"{% end %}>首页</a>
+                        <a href="?page={{ page - 1 }}" {% if page == 1 %}class="disabled"{% end %}>上一页</a>
+                        <span>第 {{ page }} 页 / 共 {{ total_pages }} 页</span>
+                        <a href="?page={{ page + 1 }}" {% if page == total_pages %}class="disabled"{% end %}>下一页</a>
+                        <a href="?page={{ total_pages }}" {% if page == total_pages %}class="disabled"{% end %}>末页</a>
+                    </div>
+                    {% end %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="catalogModal" class="layui-modal">
+    <div class="layui-modal-dialog">
+        <div class="layui-modal-header">
+            <h3 id="catalogModalTitle">新增数据目录</h3>
+        </div>
+        <div class="layui-modal-body">
+            <form id="catalogForm" class="layui-form">
+                <input type="hidden" name="action" id="catalogAction">
+                <input type="hidden" name="catalog_id" id="catalogId">
+                <div class="layui-form-item">
+                    <label class="layui-form-label">编码</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="code" id="catalogCode" required placeholder="如: sales_data" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">名称</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="name" required placeholder="目录名称" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">上级目录</label>
+                    <div class="layui-input-block">
+                        <select name="parent_id" class="layui-input">
+                            <option value="">无（一级目录）</option>
+                            {% for catalog in catalogs %}
+                            {{ render_tree_options(catalog) }}
+                            {% end %}
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">数据类型</label>
+                    <div class="layui-input-block">
+                        <select name="data_type" class="layui-input">
+                            <option value="dataset">数据集</option>
+                            <option value="table">数据表</option>
+                            <option value="api">API接口</option>
+                            <option value="file">文件</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">存储类型</label>
+                    <div class="layui-input-block">
+                        <select name="storage_type" class="layui-input">
+                            <option value="database">数据库</option>
+                            <option value="file">文件系统</option>
+                            <option value="cloud">云存储</option>
+                            <option value="api">API</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">描述</label>
+                    <div class="layui-input-block">
+                        <textarea name="description" placeholder="目录描述" class="layui-textarea"></textarea>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">排序</label>
+                    <div class="layui-input-block">
+                        <input type="number" name="sort_order" value="100" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item" id="catalogStatusField">
+                    <label class="layui-form-label">状态</label>
+                    <div class="layui-input-block">
+                        <select name="status" class="layui-input">
+                            <option value="enabled">启用</option>
+                            <option value="disabled">停用</option>
+                        </select>
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="layui-modal-footer">
+            <button class="layui-btn layui-btn-primary" onclick="closeModal('catalogModal')">取消</button>
+            <button class="layui-btn" onclick="submitCatalogForm()">保存</button>
+        </div>
+    </div>
+</div>
+
+<div id="fileModal" class="layui-modal">
+    <div class="layui-modal-dialog">
+        <div class="layui-modal-header">
+            <h3 id="fileModalTitle">新增文件</h3>
+        </div>
+        <div class="layui-modal-body">
+            <form id="fileForm" class="layui-form">
+                <input type="hidden" name="action" id="fileAction">
+                <input type="hidden" name="file_id" id="fileId">
+                <div class="layui-form-item">
+                    <label class="layui-form-label">文件名</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="name" required placeholder="文件名" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">所属目录</label>
+                    <div class="layui-input-block">
+                        <select name="catalog_id" class="layui-input">
+                            <option value="0">未分类</option>
+                            {% for catalog in catalogs %}
+                            {{ render_tree_options(catalog) }}
+                            {% end %}
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">文件类型</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="file_type" placeholder="如: csv, json, xlsx" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">状态</label>
+                    <div class="layui-input-block">
+                        <select name="status" class="layui-input">
+                            <option value="uploaded">已上传</option>
+                            <option value="processed">已处理</option>
+                            <option value="archived">已归档</option>
+                        </select>
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="layui-modal-footer">
+            <button class="layui-btn layui-btn-primary" onclick="closeModal('fileModal')">取消</button>
+            <button class="layui-btn" onclick="submitFileForm()">保存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function openModal(id) {
+    document.getElementById(id).style.display = 'block';
+}
+function closeModal(id) {
+    document.getElementById(id).style.display = 'none';
+}
+
+document.getElementById('addCatalogBtn').onclick = function() {
+    document.getElementById('catalogModalTitle').textContent = '新增数据目录';
+    document.getElementById('catalogAction').value = 'catalog_create';
+    document.getElementById('catalogId').value = '';
+    document.getElementById('catalogCode').disabled = false;
+    document.getElementById('catalogStatusField').style.display = 'none';
+    document.getElementById('catalogForm').reset();
+    openModal('catalogModal');
+};
+
+function editCatalog(id) {
+    fetch('/admin/modules/data?action=get_catalog&id=' + id)
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('catalogModalTitle').textContent = '编辑数据目录';
+            document.getElementById('catalogAction').value = 'catalog_update';
+            document.getElementById('catalogId').value = data.id;
+            document.getElementById('catalogCode').value = data.code;
+            document.getElementById('catalogCode').disabled = true;
+            document.getElementById('catalogStatusField').style.display = 'block';
+            document.querySelector('#catalogForm input[name="name"]').value = data.name;
+            document.querySelector('#catalogForm select[name="parent_id"]').value = data.parent_id || '';
+            document.querySelector('#catalogForm select[name="data_type"]').value = data.data_type;
+            document.querySelector('#catalogForm select[name="storage_type"]').value = data.storage_type;
+            document.querySelector('#catalogForm textarea[name="description"]').value = data.description;
+            document.querySelector('#catalogForm input[name="sort_order"]').value = data.sort_order;
+            document.querySelector('#catalogForm select[name="status"]').value = data.status;
+            openModal('catalogModal');
+        });
+}
+
+function submitCatalogForm() {
+    const form = document.getElementById('catalogForm');
+    const formData = new FormData(form);
+    fetch('/admin/modules/data', { method: 'POST', body: formData })
+        .then(() => location.reload());
+}
+
+function deleteCatalog(id) {
+    if (confirm('确定删除该目录吗？')) {
+        const form = new FormData();
+        form.append('action', 'catalog_delete');
+        form.append('catalog_id', id);
+        fetch('/admin/modules/data', { method: 'POST', body: form })
+            .then(() => location.reload());
+    }
+}
+
+function toggleCatalog(id) {
+    const form = new FormData();
+    form.append('action', 'catalog_toggle');
+    form.append('catalog_id', id);
+    fetch('/admin/modules/data', { method: 'POST', body: form })
+        .then(() => location.reload());
+}
+
+document.getElementById('addFileBtn').onclick = function() {
+    document.getElementById('fileModalTitle').textContent = '新增文件';
+    document.getElementById('fileAction').value = 'file_create';
+    document.getElementById('fileId').value = '';
+    document.getElementById('fileForm').reset();
+    {% if catalog_id %}
+    document.querySelector('#fileForm select[name="catalog_id"]').value = '{{ catalog_id }}';
+    {% end %}
+    openModal('fileModal');
+};
+
+function editFile(id) {
+    fetch('/admin/modules/data?action=get_file&id=' + id)
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('fileModalTitle').textContent = '编辑文件';
+            document.getElementById('fileAction').value = 'file_update';
+            document.getElementById('fileId').value = data.id;
+            document.querySelector('#fileForm input[name="name"]').value = data.name;
+            document.querySelector('#fileForm select[name="catalog_id"]').value = data.catalog_id;
+            document.querySelector('#fileForm input[name="file_type"]').value = data.file_type;
+            document.querySelector('#fileForm select[name="status"]').value = data.status;
+            openModal('fileModal');
+        });
+}
+
+function submitFileForm() {
+    const form = document.getElementById('fileForm');
+    const formData = new FormData(form);
+    fetch('/admin/modules/data', { method: 'POST', body: formData })
+        .then(() => location.reload());
+}
+
+function deleteFile(id) {
+    if (confirm('确定删除该文件吗？')) {
+        const form = new FormData();
+        form.append('action', 'file_delete');
+        form.append('file_id', id);
+        fetch('/admin/modules/data', { method: 'POST', body: form })
+            .then(() => location.reload());
+    }
+}
+
+document.getElementById('searchBtn').onclick = function() {
+    const keyword = document.getElementById('keyword').value;
+    const status = document.getElementById('status').value;
+    let url = '/admin/modules/data?';
+    {% if catalog_id %}
+    url += 'catalog_id={{ catalog_id }}&';
+    {% end %}
+    if (keyword) url += 'q=' + encodeURIComponent(keyword) + '&';
+    if (status) url += 'status=' + status + '&';
+    location.href = url;
+};
+
+function selectCatalog(id) {
+    location.href = '/admin/modules/data?catalog_id=' + id;
+}
+</script>
+{% end %}

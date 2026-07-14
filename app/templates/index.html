@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>瞭望与问数系统</title>
+    <link rel="stylesheet" href="/static/layui/css/layui.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 600px;
+            border: 1px solid #e6e6e6;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: #fafafa;
+        }
+        .message {
+            display: flex;
+            margin-bottom: 20px;
+        }
+        .message.user {
+            justify-content: flex-end;
+        }
+        .message.ai {
+            justify-content: flex-start;
+        }
+        .message-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            margin: 0 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+        .message.user .message-avatar {
+            background: #1890ff;
+            color: white;
+        }
+        .message.ai .message-avatar {
+            background: #52c41a;
+            color: white;
+        }
+        .message-content {
+            max-width: 70%;
+            padding: 12px 16px;
+            border-radius: 8px;
+            line-height: 1.6;
+        }
+        .message.user .message-content {
+            background: #1890ff;
+            color: white;
+            border-radius: 8px 8px 0 8px;
+        }
+        .message.ai .message-content {
+            background: white;
+            color: #333;
+            border: 1px solid #e6e6e6;
+            border-radius: 8px 8px 8px 0;
+        }
+        .chat-input-area {
+            padding: 15px;
+            background: white;
+            border-top: 1px solid #e6e6e6;
+            display: flex;
+            gap: 10px;
+        }
+        .chat-input-area textarea {
+            flex: 1;
+            resize: none;
+            border-radius: 4px;
+        }
+        .agent-selector {
+            display: flex;
+            gap: 10px;
+            padding: 10px 20px;
+            background: white;
+            border-bottom: 1px solid #e6e6e6;
+            overflow-x: auto;
+        }
+        .agent-tag {
+            padding: 6px 12px;
+            background: #f0f0f0;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+        .agent-tag.active {
+            background: #1890ff;
+            color: white;
+        }
+        .empty-chat {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #999;
+        }
+        .empty-chat-icon {
+            font-size: 60px;
+            margin-bottom: 20px;
+        }
+        .typing-indicator {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .typing-dot {
+            width: 8px;
+            height: 8px;
+            background: #999;
+            border-radius: 50%;
+            animation: typing 1.4s infinite ease-in-out both;
+        }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes typing {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <div class="layui-layout layui-layout-admin">
+        <div class="layui-header">
+            <div class="layui-logo">
+                <span class="logo-icon">📊</span>
+                <span class="logo-text">瞭望与问数系统</span>
+            </div>
+            <ul class="layui-nav layui-layout-right">
+                <li class="layui-nav-item">
+                    <a href="/admin">管理后台</a>
+                </li>
+                <li class="layui-nav-item">
+                    <a href="/logout">退出登录</a>
+                </li>
+            </ul>
+        </div>
+
+        <div class="layui-body">
+            <div class="content-container">
+                <div class="layui-card">
+                    <div class="layui-card-header">
+                        <h2>智能问数</h2>
+                        <p class="subtitle">基于AI的智能数据分析与问答</p>
+                    </div>
+                    <div class="layui-card-body">
+                        <div class="chat-container">
+                            <div class="agent-selector">
+                                <div class="agent-tag active" data-agent="" onclick="selectAgent('')">🎯 通用问答</div>
+                                {% for agent in agents %}
+                                <div class="agent-tag" data-agent="{{ agent.code }}" onclick="selectAgent('{{ agent.code }}')">
+                                    {{ agent.icon }} {{ agent.name }}
+                                </div>
+                                {% end %}
+                            </div>
+                            <div class="chat-messages" id="chatMessages">
+                                <div class="empty-chat" id="emptyChat">
+                                    <div class="empty-chat-icon">🤖</div>
+                                    <div>欢迎使用智能问数系统</div>
+                                    <div style="font-size: 14px; margin-top: 10px;">
+                                        您可以直接提问，或选择@数字员工获取专业服务
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="chat-input-area">
+                                <textarea id="chatInput" placeholder="输入您的问题，例如：查询今日销售额" rows="2"></textarea>
+                                <button class="layui-btn" id="sendBtn">发送</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-card" style="margin-top: 20px;">
+                    <div class="layui-card-header">
+                        <h2>我的任务</h2>
+                        <p class="subtitle">查看您的任务执行记录</p>
+                    </div>
+                    <div class="layui-card-body">
+                        <table class="layui-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>标题</th>
+                                    <th>数字员工</th>
+                                    <th>状态</th>
+                                    <th>创建时间</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="taskList">
+                                {% for task in tasks %}
+                                <tr>
+                                    <td>{{ task.id }}</td>
+                                    <td>{{ task.title }}</td>
+                                    <td>{{ task.agent_code or '-' }}</td>
+                                    <td>
+                                        <span class="status-tag {% if task.status == 'running' %}status-warning{% elif task.status == 'completed' %}status-enabled{% elif task.status == 'failed' %}status-danger{% else %}status-pending{% end %}">
+                                            {{ '待执行' if task.status == 'pending' else '执行中' if task.status == 'running' else '已完成' if task.status == 'completed' else '失败' }}
+                                        </span>
+                                    </td>
+                                    <td>{{ task.created_at }}</td>
+                                    <td>
+                                        <a class="layui-btn layui-btn-xs" onclick="viewTask({{ task.id }})">查看</a>
+                                    </td>
+                                </tr>
+                                {% end %}
+                                {% if not tasks %}
+                                <tr><td colspan="6" class="empty">暂无任务</td></tr>
+                                {% end %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="taskModal" class="layui-modal">
+        <div class="layui-modal-dialog">
+            <div class="layui-modal-header">
+                <h3>任务详情</h3>
+            </div>
+            <div class="layui-modal-body">
+                <div id="taskDetail"></div>
+            </div>
+            <div class="layui-modal-footer">
+                <button class="layui-btn" onclick="closeModal('taskModal')">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/layui/layui.js"></script>
+    <script>
+        let selectedAgent = '';
+        let messages = [];
+
+        function selectAgent(code) {
+            selectedAgent = code;
+            document.querySelectorAll('.agent-tag').forEach(tag => {
+                tag.classList.remove('active');
+            });
+            document.querySelector(`.agent-tag[data-agent="${code}"]`).classList.add('active');
+        }
+
+        function addMessage(content, type) {
+            const chatMessages = document.getElementById('chatMessages');
+            document.getElementById('emptyChat').style.display = 'none';
+            
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+            
+            const avatar = type === 'user' ? '👤' : '🤖';
+            const avatarColor = type === 'user' ? '#1890ff' : '#52c41a';
+            
+            messageDiv.innerHTML = `
+                <div class="message-avatar" style="background: ${avatarColor};">${avatar}</div>
+                <div class="message-content">${content}</div>
+            `;
+            
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            messages.push({ type, content });
+        }
+
+        function addTypingIndicator() {
+            const chatMessages = document.getElementById('chatMessages');
+            document.getElementById('emptyChat').style.display = 'none';
+            
+            const typingDiv = document.createElement('div');
+            typingDiv.className = 'message ai';
+            typingDiv.id = 'typingIndicator';
+            typingDiv.innerHTML = `
+                <div class="message-avatar" style="background: #52c41a;">🤖</div>
+                <div class="message-content">
+                    <div class="typing-indicator">
+                        <div class="typing-dot"></div>
+                        <div class="typing-dot"></div>
+                        <div class="typing-dot"></div>
+                    </div>
+                </div>
+            `;
+            
+            chatMessages.appendChild(typingDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function removeTypingIndicator() {
+            const typingDiv = document.getElementById('typingIndicator');
+            if (typingDiv) {
+                typingDiv.remove();
+            }
+        }
+
+        document.getElementById('sendBtn').onclick = function() {
+            const input = document.getElementById('chatInput');
+            const question = input.value.trim();
+            if (!question) return;
+
+            addMessage(question, 'user');
+            input.value = '';
+            addTypingIndicator();
+
+            const form = new FormData();
+            form.append('action', 'create');
+            form.append('question', question);
+            form.append('agent_code', selectedAgent);
+
+            fetch('/api/task', { method: 'POST', body: form })
+                .then(r => r.json())
+                .then(data => {
+                    removeTypingIndicator();
+                    if (data.success) {
+                        setTimeout(() => {
+                            fetchTaskResult(data.task_id);
+                        }, 1000);
+                    } else {
+                        addMessage('发送失败：' + data.message, 'ai');
+                    }
+                })
+                .catch(() => {
+                    removeTypingIndicator();
+                    addMessage('网络错误，请重试', 'ai');
+                });
+        };
+
+        function fetchTaskResult(taskId) {
+            fetch('/api/task?action=get&task_id=' + taskId)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.success) {
+                        addMessage('获取结果失败', 'ai');
+                        return;
+                    }
+                    const task = data.task;
+                    if (task.status === 'completed') {
+                        addMessage(task.result || '任务已完成', 'ai');
+                        refreshTasks();
+                    } else if (task.status === 'failed') {
+                        addMessage('执行失败：' + (task.error || '未知错误'), 'ai');
+                    } else {
+                        setTimeout(() => {
+                            fetchTaskResult(taskId);
+                        }, 1500);
+                    }
+                })
+                .catch(() => {
+                    setTimeout(() => {
+                        fetchTaskResult(taskId);
+                    }, 2000);
+                });
+        }
+
+        function viewTask(id) {
+            fetch('/api/task?action=get&task_id=' + id)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.success) {
+                        alert(data.message);
+                        return;
+                    }
+                    const task = data.task;
+                    document.getElementById('taskDetail').innerHTML = `
+                        <div class="detail-row"><label>任务ID:</label><span>${task.id}</span></div>
+                        <div class="detail-row"><label>标题:</label><span>${task.title}</span></div>
+                        <div class="detail-row"><label>问题:</label><span>${task.question}</span></div>
+                        <div class="detail-row"><label>数字员工:</label><span>${task.agent_code || '-'}</span></div>
+                        <div class="detail-row"><label>状态:</label><span>${task.status}</span></div>
+                        <div class="detail-row"><label>创建时间:</label><span>${task.created_at}</span></div>
+                        <div class="detail-row"><label>完成时间:</label><span>${task.completed_at || '-'}</span></div>
+                        <div class="detail-row"><label>结果:</label><pre>${task.result || '-'}</pre></div>
+                        <div class="detail-row"><label>错误:</label><span>${task.error || '-'}</span></div>
+                    `;
+                    openModal('taskModal');
+                });
+        }
+
+        function refreshTasks() {
+            fetch('/api/task?action=list&page=1')
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        const tbody = document.getElementById('taskList');
+                        tbody.innerHTML = '';
+                        if (data.tasks && data.tasks.length > 0) {
+                            data.tasks.forEach(task => {
+                                const statusClass = task.status === 'running' ? 'status-warning' : 
+                                    task.status === 'completed' ? 'status-enabled' : 
+                                    task.status === 'failed' ? 'status-danger' : 'status-pending';
+                                const statusText = task.status === 'pending' ? '待执行' : 
+                                    task.status === 'running' ? '执行中' : 
+                                    task.status === 'completed' ? '已完成' : '失败';
+                                tbody.innerHTML += `
+                                    <tr>
+                                        <td>${task.id}</td>
+                                        <td>${task.title}</td>
+                                        <td>${task.agent_code || '-'}</td>
+                                        <td><span class="status-tag ${statusClass}">${statusText}</span></td>
+                                        <td>${task.created_at}</td>
+                                        <td><a class="layui-btn layui-btn-xs" onclick="viewTask(${task.id})">查看</a></td>
+                                    </tr>
+                                `;
+                            });
+                        } else {
+                            tbody.innerHTML = '<tr><td colspan="6" class="empty">暂无任务</td></tr>';
+                        }
+                    }
+                });
+        }
+
+        function openModal(id) {
+            document.getElementById(id).style.display = 'block';
+        }
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+
+        document.getElementById('chatInput').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                document.getElementById('sendBtn').click();
+            }
+        });
+    </script>
+</body>
+</html>

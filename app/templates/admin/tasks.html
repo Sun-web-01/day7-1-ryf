@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="layui-card">
+    <div class="layui-card-header">
+        <h2>任务管理 - 系统任务列表</h2>
+        <p class="subtitle">管理系统中的所有任务，包括智能问数、数字员工执行任务等</p>
+    </div>
+    <div class="layui-card-body">
+        <div class="panel-card">
+            <div class="panel-header">
+                <h3>任务列表</h3>
+            </div>
+            <div class="search-bar">
+                <div class="layui-inline">
+                    <input type="text" id="keyword" placeholder="搜索任务标题" class="layui-input" value="{{ keyword or '' }}">
+                </div>
+                <div class="layui-inline">
+                    <select id="user_id" class="layui-input">
+                        <option value="">全部用户</option>
+                        {% for user in users %}
+                        <option value="{{ user.id }}" {% if selected_user_id == user.id %}selected{% end %}>{{ user.username }}</option>
+                        {% end %}
+                    </select>
+                </div>
+                <div class="layui-inline">
+                    <select id="status" class="layui-input">
+                        <option value="">全部状态</option>
+                        <option value="pending" {% if selected_status == 'pending' %}selected{% end %}>待执行</option>
+                        <option value="running" {% if selected_status == 'running' %}selected{% end %}>执行中</option>
+                        <option value="completed" {% if selected_status == 'completed' %}selected{% end %}>已完成</option>
+                        <option value="failed" {% if selected_status == 'failed' %}selected{% end %}>失败</option>
+                    </select>
+                </div>
+                <button class="layui-btn" id="searchBtn">搜索</button>
+            </div>
+            <table class="layui-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>标题</th>
+                        <th>用户</th>
+                        <th>数字员工</th>
+                        <th>状态</th>
+                        <th>创建时间</th>
+                        <th>完成时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task in tasks %}
+                    <tr>
+                        <td>{{ task.id }}</td>
+                        <td>{{ task.title }}</td>
+                        <td>{{ task.user_name or '-' }}</td>
+                        <td>{{ task.agent_code or '-' }}</td>
+                        <td>
+                            <span class="status-tag {% if task.status == 'running' %}status-warning{% elif task.status == 'completed' %}status-enabled{% elif task.status == 'failed' %}status-danger{% else %}status-pending{% end %}">
+                                {{ '待执行' if task.status == 'pending' else '执行中' if task.status == 'running' else '已完成' if task.status == 'completed' else '失败' }}
+                            </span>
+                        </td>
+                        <td>{{ task.created_at }}</td>
+                        <td>{{ task.completed_at or '-' }}</td>
+                        <td>
+                            <div class="operation-btns">
+                                <a class="layui-btn layui-btn-xs" onclick="viewTask({{ task.id }})">查看</a>
+                                {% if task.status == 'failed' %}
+                                <a class="layui-btn layui-btn-xs" onclick="retryTask({{ task.id }})">重试</a>
+                                {% end %}
+                                <a class="layui-btn layui-btn-xs layui-btn-danger" onclick="deleteTask({{ task.id }})">删除</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% end %}
+                    {% if not tasks %}
+                    <tr><td colspan="8" class="empty">暂无任务</td></tr>
+                    {% end %}
+                </tbody>
+            </table>
+            {% if total > page_size %}
+            <div class="pagination">
+                <a href="?page=1" {% if page == 1 %}class="disabled"{% end %}>首页</a>
+                <a href="?page={{ page - 1 }}" {% if page == 1 %}class="disabled"{% end %}>上一页</a>
+                <span>第 {{ page }} 页 / 共 {{ total_pages }} 页</span>
+                <a href="?page={{ page + 1 }}" {% if page == total_pages %}class="disabled"{% end %}>下一页</a>
+                <a href="?page={{ total_pages }}" {% if page == total_pages %}class="disabled"{% end %}>末页</a>
+            </div>
+            {% end %}
+        </div>
+    </div>
+</div>
+
+<div id="viewModal" class="layui-modal">
+    <div class="layui-modal-dialog">
+        <div class="layui-modal-header">
+            <h3 id="viewModalTitle">任务详情</h3>
+        </div>
+        <div class="layui-modal-body">
+            <div id="taskDetail"></div>
+        </div>
+        <div class="layui-modal-footer">
+            <button class="layui-btn" onclick="closeModal('viewModal')">关闭</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function openModal(id) {
+    document.getElementById(id).style.display = 'block';
+}
+function closeModal(id) {
+    document.getElementById(id).style.display = 'none';
+}
+
+function viewTask(id) {
+    fetch('/api/task?action=get&task_id=' + id)
+        .then(r => r.json())
+        .then(data => {
+            if (!data.success) {
+                alert(data.message);
+                return;
+            }
+            const task = data.task;
+            document.getElementById('taskDetail').innerHTML = `
+                <div class="detail-row"><label>任务ID:</label><span>${task.id}</span></div>
+                <div class="detail-row"><label>标题:</label><span>${task.title}</span></div>
+                <div class="detail-row"><label>问题:</label><span>${task.question}</span></div>
+                <div class="detail-row"><label>数字员工:</label><span>${task.agent_code || '-'}</span></div>
+                <div class="detail-row"><label>状态:</label><span>${task.status}</span></div>
+                <div class="detail-row"><label>创建时间:</label><span>${task.created_at}</span></div>
+                <div class="detail-row"><label>完成时间:</label><span>${task.completed_at || '-'}</span></div>
+                <div class="detail-row"><label>结果:</label><pre>${task.result || '-'}</pre></div>
+                <div class="detail-row"><label>错误:</label><span>${task.error || '-'}</span></div>
+            `;
+            openModal('viewModal');
+        });
+}
+
+function retryTask(id) {
+    if (confirm('确定重试该任务吗？')) {
+        const form = new FormData();
+        form.append('action', 'task_retry');
+        form.append('task_id', id);
+        fetch('/admin/tasks', { method: 'POST', body: form })
+            .then(() => location.reload());
+    }
+}
+
+function deleteTask(id) {
+    if (confirm('确定删除该任务吗？')) {
+        const form = new FormData();
+        form.append('action', 'task_delete');
+        form.append('task_id', id);
+        fetch('/admin/tasks', { method: 'POST', body: form })
+            .then(() => location.reload());
+    }
+}
+
+document.getElementById('searchBtn').onclick = function() {
+    const keyword = document.getElementById('keyword').value;
+    const user_id = document.getElementById('user_id').value;
+    const status = document.getElementById('status').value;
+    let url = '/admin/tasks?';
+    if (keyword) url += 'q=' + encodeURIComponent(keyword) + '&';
+    if (user_id) url += 'user_id=' + user_id + '&';
+    if (status) url += 'status=' + status + '&';
+    location.href = url;
+};
+</script>
+{% end %}

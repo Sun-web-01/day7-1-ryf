@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="dashboard-header">
+        <h2>舆情大屏</h2>
+        <p class="subtitle">聚合热点事件与舆情趋势分析</p>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="stat-card">
+            <div class="stat-icon layui-icon layui-icon-fire"></div>
+            <div class="stat-info">
+                <div class="stat-value">{{ hot_topics|length }}</div>
+                <div class="stat-label">热点话题数</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon layui-icon layui-icon-smile"></div>
+            <div class="stat-info">
+                <div class="stat-value">{{ sentiment_dist.positive }}%</div>
+                <div class="stat-label">正面舆情</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon layui-icon layui-icon-meh"></div>
+            <div class="stat-info">
+                <div class="stat-value">{{ sentiment_dist.neutral }}%</div>
+                <div class="stat-label">中性舆情</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon layui-icon layui-icon-frown"></div>
+            <div class="stat-info">
+                <div class="stat-value">{{ sentiment_dist.negative }}%</div>
+                <div class="stat-label">负面舆情</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard-row">
+        <div class="dashboard-panel">
+            <div class="panel-header">
+                <h3>热点话题排行</h3>
+            </div>
+            <div class="topic-list">
+                {% for topic in hot_topics %}
+                <div class="topic-item">
+                    <span class="topic-rank {% if loop.index <= 3 %}top{{ loop.index }}{% end %}">{{ loop.index }}</span>
+                    <div class="topic-content">
+                        <div class="topic-title">{{ topic.title }}</div>
+                        <div class="topic-meta">来源: {{ topic.source }}</div>
+                    </div>
+                    <div class="topic-right">
+                        <span class="topic-heat">🔥 {{ topic.heat }}</span>
+                        <span class="topic-sentiment {% if topic.sentiment == 'positive' %}sentiment-positive{% elif topic.sentiment == 'negative' %}sentiment-negative{% else %}sentiment-neutral{% end %}">
+                            {{ '正面' if topic.sentiment == 'positive' else '负面' if topic.sentiment == 'negative' else '中性' }}
+                        </span>
+                    </div>
+                </div>
+                {% end %}
+            </div>
+        </div>
+
+        <div class="dashboard-panel">
+            <div class="panel-header">
+                <h3>情感分布</h3>
+            </div>
+            <div class="chart-container">
+                <canvas id="sentimentChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard-row">
+        <div class="dashboard-panel">
+            <div class="panel-header">
+                <h3>24小时舆情趋势</h3>
+            </div>
+            <div class="chart-container">
+                <canvas id="hourlyChart"></canvas>
+            </div>
+        </div>
+
+        <div class="dashboard-panel">
+            <div class="panel-header">
+                <h3>来源分布</h3>
+            </div>
+            <div class="chart-container">
+                <canvas id="sourceChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+var ctx1 = document.getElementById('sentimentChart').getContext('2d');
+new Chart(ctx1, {
+    type: 'pie',
+    data: {
+        labels: ['正面', '中性', '负面'],
+        datasets: [{
+            data: [{{ sentiment_dist.positive }}, {{ sentiment_dist.neutral }}, {{ sentiment_dist.negative }}],
+            backgroundColor: ['#52c41a', '#faad14', '#f5222d']
+        }]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+});
+
+var ctx2 = document.getElementById('hourlyChart').getContext('2d');
+new Chart(ctx2, {
+    type: 'line',
+    data: {
+        labels: {{ hourly_data.hours|tojson }},
+        datasets: [{
+            label: '舆情数量',
+            data: {{ hourly_data.counts|tojson }},
+            borderColor: '#1890ff',
+            backgroundColor: 'rgba(24, 144, 255, 0.1)',
+            fill: true,
+            tension: 0.4
+        }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } } }
+});
+
+var ctx3 = document.getElementById('sourceChart').getContext('2d');
+new Chart(ctx3, {
+    type: 'doughnut',
+    data: {
+        labels: {{ source_dist|map(attribute='name')|list|tojson }},
+        datasets: [{
+            data: {{ source_dist|map(attribute='value')|list|tojson }},
+            backgroundColor: ['#1890ff', '#52c41a', '#faad14', '#722ed1']
+        }]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+});
+</script>
+{% end %}

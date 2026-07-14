@@ -1,0 +1,334 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="layui-card">
+    <div class="layui-card-header">
+        <h2>采集管理 - 数据采集任务</h2>
+        <p class="subtitle">管理数据采集任务与调度配置</p>
+    </div>
+    <div class="layui-card-body">
+        <div class="panel-card">
+            <div class="panel-header">
+                <h3>采集任务列表</h3>
+                <button class="layui-btn layui-btn-primary" id="addTaskBtn">新增采集任务</button>
+            </div>
+            <div class="search-bar">
+                <div class="layui-inline">
+                    <input type="text" id="keyword" placeholder="搜索任务名称或编码" class="layui-input" value="{{ keyword or '' }}">
+                </div>
+                <div class="layui-inline">
+                    <select id="catalog_id" class="layui-input">
+                        <option value="">全部目录</option>
+                        {% for catalog in catalogs %}
+                        <option value="{{ catalog.id }}" {% if selected_catalog_id == catalog.id %}selected{% end %}>{{ catalog.name }}</option>
+                        {% end %}
+                    </select>
+                </div>
+                <div class="layui-inline">
+                    <select id="status" class="layui-input">
+                        <option value="">全部状态</option>
+                        <option value="pending" {% if selected_status == 'pending' %}selected{% end %}>待执行</option>
+                        <option value="running" {% if selected_status == 'running' %}selected{% end %}>执行中</option>
+                        <option value="completed" {% if selected_status == 'completed' %}selected{% end %}>已完成</option>
+                        <option value="failed" {% if selected_status == 'failed' %}selected{% end %}>失败</option>
+                    </select>
+                </div>
+                <button class="layui-btn" id="searchBtn">搜索</button>
+            </div>
+            <table class="layui-table">
+                <thead>
+                    <tr>
+                        <th>编码</th>
+                        <th>名称</th>
+                        <th>目录</th>
+                        <th>调度</th>
+                        <th>启用</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task in tasks %}
+                    <tr>
+                        <td>{{ task.code }}</td>
+                        <td>{{ task.name }}</td>
+                        <td>{{ task.catalog_name or '-' }}</td>
+                        <td>{{ '手动' if task.schedule_type == 'manual' else '定时' if task.schedule_type == 'cron' else '间隔' }}</td>
+                        <td>
+                            {% if task.enabled %}
+                            <span class="status-tag status-enabled">是</span>
+                            {% else %}
+                            <span class="status-tag status-disabled">否</span>
+                            {% end %}
+                        </td>
+                        <td>
+                            <span class="status-tag {% if task.status == 'running' %}status-warning{% elif task.status == 'completed' %}status-enabled{% elif task.status == 'failed' %}status-danger{% else %}status-pending{% end %}">
+                                {{ '待执行' if task.status == 'pending' else '执行中' if task.status == 'running' else '已完成' if task.status == 'completed' else '失败' if task.status == 'failed' else '已停止' }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="operation-btns">
+                                <a class="layui-btn layui-btn-xs" onclick="editTask({{ task.id }})">编辑</a>
+                                {% if task.enabled %}
+                                <a class="layui-btn layui-btn-xs" onclick="toggleTask({{ task.id }})">停用</a>
+                                {% else %}
+                                <a class="layui-btn layui-btn-xs" onclick="toggleTask({{ task.id }})">启用</a>
+                                {% end %}
+                                {% if task.status == 'pending' and task.enabled %}
+                                <a class="layui-btn layui-btn-xs layui-btn-normal" onclick="runTask({{ task.id }})">执行</a>
+                                {% end %}
+                                {% if task.status == 'running' %}
+                                <a class="layui-btn layui-btn-xs layui-btn-danger" onclick="stopTask({{ task.id }})">停止</a>
+                                {% end %}
+                                <a class="layui-btn layui-btn-xs layui-btn-danger" onclick="deleteTask({{ task.id }})">删除</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% end %}
+                    {% if not tasks %}
+                    <tr><td colspan="7" class="empty">暂无采集任务</td></tr>
+                    {% end %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="taskModal" class="layui-modal">
+    <div class="layui-modal-dialog">
+        <div class="layui-modal-header">
+            <h3 id="taskModalTitle">新增采集任务</h3>
+        </div>
+        <div class="layui-modal-body">
+            <form id="taskForm" class="layui-form">
+                <input type="hidden" name="action" id="taskAction">
+                <input type="hidden" name="task_id" id="taskId">
+                <div class="layui-form-item">
+                    <label class="layui-form-label">编码</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="code" id="taskCode" required placeholder="如: daily_sales_collect" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">名称</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="name" required placeholder="任务名称" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">描述</label>
+                    <div class="layui-input-block">
+                        <textarea name="description" placeholder="任务描述" class="layui-textarea"></textarea>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">所属目录</label>
+                    <div class="layui-input-block">
+                        <select name="catalog_id" class="layui-input">
+                            <option value="0">未分类</option>
+                            {% for catalog in catalogs %}
+                            <option value="{{ catalog.id }}">{{ catalog.name }}</option>
+                            {% end %}
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">数字员工</label>
+                    <div class="layui-input-block">
+                        <select name="agent_code" class="layui-input">
+                            <option value="">无</option>
+                            {% for agent in agents %}
+                            <option value="{{ agent.code }}">{{ agent.name }}</option>
+                            {% end %}
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">调度类型</label>
+                    <div class="layui-input-block">
+                        <select name="schedule_type" class="layui-input">
+                            <option value="manual">手动执行</option>
+                            <option value="cron">定时任务</option>
+                            <option value="interval">间隔执行</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">调度配置</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="schedule_config" placeholder="cron表达式或间隔时间(秒)" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">数据源URL</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="source_url" placeholder="https://api.example.com/data" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">请求方法</label>
+                    <div class="layui-input-block">
+                        <select name="request_method" class="layui-input">
+                            <option value="GET">GET</option>
+                            <option value="POST">POST</option>
+                            <option value="PUT">PUT</option>
+                            <option value="DELETE">DELETE</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">请求头(JSON)</label>
+                    <div class="layui-input-block">
+                        <textarea name="request_headers" placeholder='{"Content-Type": "application/json"}' class="layui-textarea"></textarea>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">请求参数(JSON)</label>
+                    <div class="layui-input-block">
+                        <textarea name="request_params" placeholder='{"param1": "value1"}' class="layui-textarea"></textarea>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">解析配置(JSON)</label>
+                    <div class="layui-input-block">
+                        <textarea name="parser_config" placeholder='{"field_mapping": {...}}' class="layui-textarea"></textarea>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">排序</label>
+                    <div class="layui-input-block">
+                        <input type="number" name="sort_order" value="100" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item" id="taskEnabledField">
+                    <label class="layui-form-label">启用</label>
+                    <div class="layui-input-block">
+                        <input type="checkbox" name="enabled" value="1" checked lay-skin="switch">
+                    </div>
+                </div>
+                <div class="layui-form-item" id="taskStatusField">
+                    <label class="layui-form-label">状态</label>
+                    <div class="layui-input-block">
+                        <select name="status" class="layui-input">
+                            <option value="pending">待执行</option>
+                            <option value="running">执行中</option>
+                            <option value="completed">已完成</option>
+                            <option value="failed">失败</option>
+                            <option value="stopped">已停止</option>
+                        </select>
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="layui-modal-footer">
+            <button class="layui-btn layui-btn-primary" onclick="closeModal('taskModal')">取消</button>
+            <button class="layui-btn" onclick="submitTaskForm()">保存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function openModal(id) {
+    document.getElementById(id).style.display = 'block';
+}
+function closeModal(id) {
+    document.getElementById(id).style.display = 'none';
+}
+
+document.getElementById('addTaskBtn').onclick = function() {
+    document.getElementById('taskModalTitle').textContent = '新增采集任务';
+    document.getElementById('taskAction').value = 'task_create';
+    document.getElementById('taskId').value = '';
+    document.getElementById('taskCode').disabled = false;
+    document.getElementById('taskEnabledField').style.display = 'none';
+    document.getElementById('taskStatusField').style.display = 'none';
+    document.getElementById('taskForm').reset();
+    openModal('taskModal');
+};
+
+function editTask(id) {
+    fetch('/admin/modules/collect?action=get_task&id=' + id)
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('taskModalTitle').textContent = '编辑采集任务';
+            document.getElementById('taskAction').value = 'task_update';
+            document.getElementById('taskId').value = data.id;
+            document.getElementById('taskCode').value = data.code;
+            document.getElementById('taskCode').disabled = true;
+            document.getElementById('taskEnabledField').style.display = 'block';
+            document.getElementById('taskStatusField').style.display = 'block';
+            document.querySelector('#taskForm input[name="name"]').value = data.name;
+            document.querySelector('#taskForm textarea[name="description"]').value = data.description;
+            document.querySelector('#taskForm select[name="catalog_id"]').value = data.catalog_id;
+            document.querySelector('#taskForm select[name="agent_code"]').value = data.agent_code;
+            document.querySelector('#taskForm select[name="schedule_type"]').value = data.schedule_type;
+            document.querySelector('#taskForm input[name="schedule_config"]').value = data.schedule_config;
+            document.querySelector('#taskForm input[name="source_url"]').value = data.source_url;
+            document.querySelector('#taskForm select[name="request_method"]').value = data.request_method;
+            document.querySelector('#taskForm textarea[name="request_headers"]').value = data.request_headers;
+            document.querySelector('#taskForm textarea[name="request_params"]').value = data.request_params;
+            document.querySelector('#taskForm textarea[name="parser_config"]').value = data.parser_config;
+            document.querySelector('#taskForm input[name="sort_order"]').value = data.sort_order;
+            document.querySelector('#taskForm input[name="enabled"]').checked = data.enabled == 1;
+            document.querySelector('#taskForm select[name="status"]').value = data.status;
+            openModal('taskModal');
+        });
+}
+
+function submitTaskForm() {
+    const form = document.getElementById('taskForm');
+    const formData = new FormData(form);
+    fetch('/admin/modules/collect', { method: 'POST', body: formData })
+        .then(() => location.reload());
+}
+
+function toggleTask(id) {
+    const form = new FormData();
+    form.append('action', 'task_toggle');
+    form.append('task_id', id);
+    fetch('/admin/modules/collect', { method: 'POST', body: form })
+        .then(() => location.reload());
+}
+
+function runTask(id) {
+    if (confirm('确定执行该采集任务吗？')) {
+        const form = new FormData();
+        form.append('action', 'task_run');
+        form.append('task_id', id);
+        fetch('/admin/modules/collect', { method: 'POST', body: form })
+            .then(() => location.reload());
+    }
+}
+
+function stopTask(id) {
+    if (confirm('确定停止该采集任务吗？')) {
+        const form = new FormData();
+        form.append('action', 'task_stop');
+        form.append('task_id', id);
+        fetch('/admin/modules/collect', { method: 'POST', body: form })
+            .then(() => location.reload());
+    }
+}
+
+function deleteTask(id) {
+    if (confirm('确定删除该采集任务吗？')) {
+        const form = new FormData();
+        form.append('action', 'task_delete');
+        form.append('task_id', id);
+        fetch('/admin/modules/collect', { method: 'POST', body: form })
+            .then(() => location.reload());
+    }
+}
+
+document.getElementById('searchBtn').onclick = function() {
+    const keyword = document.getElementById('keyword').value;
+    const catalog_id = document.getElementById('catalog_id').value;
+    const status = document.getElementById('status').value;
+    let url = '/admin/modules/collect?';
+    if (keyword) url += 'q=' + encodeURIComponent(keyword) + '&';
+    if (catalog_id) url += 'catalog_id=' + catalog_id + '&';
+    if (status) url += 'status=' + status + '&';
+    location.href = url;
+};
+</script>
+{% end %}

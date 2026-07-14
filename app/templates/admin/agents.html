@@ -1,0 +1,378 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="management-page">
+    <header class="management-heading">
+        <div>
+            <p class="section-kicker">智能能力</p>
+            <h2>数字员工管理</h2>
+            <p>管理基于LLM或API的数字化员工能力，支持通过@xxx调度执行任务。</p>
+        </div>
+        <button class="management-primary" data-dialog-open="create-agent">
+            <i class="layui-icon layui-icon-add-1"></i>新增数字员工
+        </button>
+    </header>
+    <form class="filter-bar" method="get" action="/admin/agents">
+        <label>
+            <span>搜索数字员工</span>
+            <input class="layui-input" name="q" value="{{ keyword }}" placeholder="输入名称或编码">
+        </label>
+        <label>
+            <span>类型</span>
+            <select name="type">
+                <option value="">全部类型</option>
+                <option value="llm" {% if selected_type == 'llm' %}selected{% end %}>LLM模型</option>
+                <option value="api" {% if selected_type == 'api' %}selected{% end %}>API接口</option>
+            </select>
+        </label>
+        <button class="filter-submit" type="submit">
+            <i class="layui-icon layui-icon-search"></i>查询
+        </button>
+        <a class="filter-reset" href="/admin/agents">重置</a>
+    </form>
+    <div class="management-card">
+        <div class="management-summary">
+            <b>数字员工列表</b>
+            <span>共 {{ total }} 条结果</span>
+        </div>
+        <div class="table-responsive">
+            <table class="management-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>名称</th>
+                        <th>编码</th>
+                        <th>类型</th>
+                        <th>状态</th>
+                        <th>排序</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in agents %}
+                    <tr>
+                        <td>#{{ item["id"] }}</td>
+                        <td>
+                            <div class="name-cell">
+                                <span>{{ item["name"][0] }}</span>
+                                <b>{{ item["name"] }}</b>
+                            </div>
+                        </td>
+                        <td><code>{{ item["code"] }}</code></td>
+                        <td>{{ "LLM模型" if item["type"] == "llm" else "API接口" }}</td>
+                        <td>
+                            <span class="state-badge {{ 'enabled' if item['enabled'] else 'disabled' }}">
+                                {{ "启用" if item["enabled"] else "停用" }}
+                            </span>
+                        </td>
+                        <td>{{ item["sort_order"] }}</td>
+                        <td>
+                            <div class="row-actions">
+                                <button data-dialog-open="edit-agent-{{ item['id'] }}">编辑</button>
+                                <button data-dialog-open="preview-agent-{{ item['id'] }}">预览</button>
+                                <form method="post">
+                                    <input type="hidden" name="action" value="toggle">
+                                    <input type="hidden" name="agent_id" value="{{ item['id'] }}">
+                                    {% raw xsrf_form_html() %}
+                                    <button type="submit">{{ "停用" if item["enabled"] else "启用" }}</button>
+                                </form>
+                                <form method="post" data-confirm="确认删除数字员工">
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="agent_id" value="{{ item['id'] }}">
+                                    {% raw xsrf_form_html() %}
+                                    <button class="danger" type="submit">删除</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% end %}
+                    {% if not agents %}
+                    <tr>
+                        <td colspan="7">
+                            <div class="empty-state">
+                                <i class="layui-icon layui-icon-face-surprised"></i>
+                                <b>没有找到数字员工</b>
+                                <span>请调整搜索条件或新增数字员工。</span>
+                            </div>
+                        </td>
+                    </tr>
+                    {% end %}
+                </tbody>
+            </table>
+        </div>
+        {% if total_pages > 1 %}
+        <div style="padding:12px 13px;display:flex;justify-content:flex-end;gap:6px;border-top:1px solid var(--border);font-size:10px;color:var(--muted);">
+            <span>共 {{ total }} 条，第 {{ page }}/{{ total_pages }} 页</span>
+            {% if page > 1 %}
+            <a href="?q={{ keyword }}&type={{ selected_type }}&page={{ page-1 }}" style="padding:4px 9px;border:1px solid var(--border);border-radius:4px;color:#8fa9c2;">上一页</a>
+            {% end %}
+            {% if page < total_pages %}
+            <a href="?q={{ keyword }}&type={{ selected_type }}&page={{ page+1 }}" style="padding:4px 9px;border:1px solid var(--border);border-radius:4px;color:#8fa9c2;">下一页</a>
+            {% end %}
+        </div>
+        {% end %}
+    </div>
+</section>
+
+<dialog class="management-dialog wide" id="create-agent">
+    <form method="post">
+        <header>
+            <h3>新增数字员工</h3>
+            <button type="button" data-dialog-close aria-label="关闭">×</button>
+        </header>
+        <div class="dialog-body" style="grid-template-columns:1fr 1fr;gap:13px;">
+            <input type="hidden" name="action" value="create">
+            {% raw xsrf_form_html() %}
+            <label style="grid-column:1/-1;">数字员工编码
+                <input class="layui-input" name="code" required pattern="[a-z][a-z0-9_]{2,40}" placeholder="小写字母开头，3-40位">
+            </label>
+            <label style="grid-column:1/-1;">数字员工名称
+                <input class="layui-input" name="name" required maxlength="30">
+            </label>
+            <label>类型
+                <select name="type" onchange="document.getElementById('agent-type-panels').dataset.type=this.value">
+                    <option value="llm">LLM模型</option>
+                    <option value="api">API接口</option>
+                </select>
+            </label>
+            <label>图标
+                <input class="layui-input" name="icon" value="layui-icon-username" placeholder="layui-icon-xxx">
+            </label>
+            <label style="grid-column:1/-1;">描述
+                <textarea class="layui-textarea" name="description" maxlength="200"></textarea>
+            </label>
+            <div id="agent-type-panels" data-type="llm">
+                <div data-type-panel="llm" style="grid-column:1/-1;border:1px solid var(--border);border-radius:7px;padding:12px;">
+                    <p style="margin:0 0 10px;font-size:10px;color:var(--muted);">LLM模型配置</p>
+                    <label>模型名称
+                        <input class="layui-input" name="model_name" placeholder="如：gpt-4o, qwen-2.5-7b">
+                    </label>
+                    <label>Prompt模板
+                        <textarea class="layui-textarea" name="prompt_template" placeholder="输入Prompt模板，支持\{variable\}变量替换"></textarea>
+                    </label>
+                    <label>技能编码
+                        <input class="layui-input" name="skill_codes" placeholder="多个技能用逗号分隔">
+                    </label>
+                    <label style="display:flex;align-items:center;gap:8px;">
+                        <input type="checkbox" name="enable_crawl4ai" value="1">启用Crawl4ai爬取能力
+                    </label>
+                </div>
+                <div data-type-panel="api" style="display:none;grid-column:1/-1;border:1px solid var(--border);border-radius:7px;padding:12px;">
+                    <p style="margin:0 0 10px;font-size:10px;color:var(--muted);">API接口配置</p>
+                    <label>API地址
+                        <input class="layui-input" name="api_url" placeholder="http://或https://">
+                    </label>
+                    <label>请求方法
+                        <select name="api_method">
+                            <option value="GET">GET</option>
+                            <option value="POST">POST</option>
+                            <option value="PUT">PUT</option>
+                            <option value="DELETE">DELETE</option>
+                        </select>
+                    </label>
+                    <label>请求头(JSON)
+                        <textarea class="layui-textarea" name="api_headers" placeholder='{"Content-Type":"application/json"}'></textarea>
+                    </label>
+                    <label>请求参数(JSON)
+                        <textarea class="layui-textarea" name="api_params" placeholder='{"key":"value"}'></textarea>
+                    </label>
+                    <label>认证类型
+                        <select name="api_auth_type">
+                            <option value="">无认证</option>
+                            <option value="api_key">API Key</option>
+                            <option value="basic">Basic Auth</option>
+                            <option value="bearer">Bearer Token</option>
+                        </select>
+                    </label>
+                    <label>认证配置(JSON)
+                        <textarea class="layui-textarea" name="api_auth_config" placeholder='{"api_key":"xxx"}'></textarea>
+                    </label>
+                    <label>响应模板
+                        <textarea class="layui-textarea" name="response_template" placeholder="数据卡片渲染模板"></textarea>
+                    </label>
+                </div>
+            </div>
+            <label style="grid-column:1/-1;">排序号
+                <input class="layui-input" name="sort_order" value="100" type="number">
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;">
+                <input type="checkbox" name="enabled" value="1" checked>启用状态
+            </label>
+        </div>
+        <footer>
+            <button type="button" data-dialog-close>取消</button>
+            <button class="management-primary" type="submit">创建数字员工</button>
+        </footer>
+    </form>
+</dialog>
+
+{% for item in agents %}
+<dialog class="management-dialog wide" id="edit-agent-{{ item['id'] }}">
+    <form method="post">
+        <header>
+            <h3>编辑数字员工</h3>
+            <button type="button" data-dialog-close aria-label="关闭">×</button>
+        </header>
+        <div class="dialog-body" style="grid-template-columns:1fr 1fr;gap:13px;">
+            <input type="hidden" name="action" value="update">
+            <input type="hidden" name="agent_id" value="{{ item['id'] }}">
+            {% raw xsrf_form_html() %}
+            <label style="grid-column:1/-1;">数字员工编码
+                <input class="layui-input" value="{{ item['code'] }}" disabled>
+            </label>
+            <label style="grid-column:1/-1;">数字员工名称
+                <input class="layui-input" name="name" value="{{ item['name'] }}" required maxlength="30">
+            </label>
+            <label>类型
+                <input class="layui-input" value="{{ 'LLM模型' if item['type'] == 'llm' else 'API接口' }}" disabled>
+            </label>
+            <label>图标
+                <input class="layui-input" name="icon" value="{{ item['icon'] }}" placeholder="layui-icon-xxx">
+            </label>
+            <label style="grid-column:1/-1;">描述
+                <textarea class="layui-textarea" name="description" maxlength="200">{{ item["description"] }}</textarea>
+            </label>
+            <div id="agent-type-panels-edit-{{ item['id'] }}" data-type="{{ item['type'] }}">
+                <div data-type-panel="llm" {% if item['type'] != 'llm' %}style="display:none;"{% end %} style="grid-column:1/-1;border:1px solid var(--border);border-radius:7px;padding:12px;">
+                    <p style="margin:0 0 10px;font-size:10px;color:var(--muted);">LLM模型配置</p>
+                    <label>模型名称
+                        <input class="layui-input" name="model_name" value="{{ item['model_name'] }}" placeholder="如：gpt-4o, qwen-2.5-7b">
+                    </label>
+                    <label>Prompt模板
+                        <textarea class="layui-textarea" name="prompt_template" placeholder="输入Prompt模板">{{ item["prompt_template"] }}</textarea>
+                    </label>
+                    <label>技能编码
+                        <input class="layui-input" name="skill_codes" value="{{ item['skill_codes'] }}" placeholder="多个技能用逗号分隔">
+                    </label>
+                    <label style="display:flex;align-items:center;gap:8px;">
+                        <input type="checkbox" name="enable_crawl4ai" value="1" {% if item['enable_crawl4ai'] %}checked{% end %}>启用Crawl4ai爬取能力
+                    </label>
+                </div>
+                <div data-type-panel="api" {% if item['type'] != 'api' %}style="display:none;"{% end %} style="grid-column:1/-1;border:1px solid var(--border);border-radius:7px;padding:12px;">
+                    <p style="margin:0 0 10px;font-size:10px;color:var(--muted);">API接口配置</p>
+                    <label>API地址
+                        <input class="layui-input" name="api_url" value="{{ item['api_url'] }}" placeholder="http://或https://">
+                    </label>
+                    <label>请求方法
+                        <select name="api_method">
+                            <option value="GET" {% if item['api_method'] == 'GET' %}selected{% end %}>GET</option>
+                            <option value="POST" {% if item['api_method'] == 'POST' %}selected{% end %}>POST</option>
+                            <option value="PUT" {% if item['api_method'] == 'PUT' %}selected{% end %}>PUT</option>
+                            <option value="DELETE" {% if item['api_method'] == 'DELETE' %}selected{% end %}>DELETE</option>
+                        </select>
+                    </label>
+                    <label>请求头(JSON)
+                        <textarea class="layui-textarea" name="api_headers" placeholder='{"Content-Type":"application/json"}'>{{ item["api_headers"] }}</textarea>
+                    </label>
+                    <label>请求参数(JSON)
+                        <textarea class="layui-textarea" name="api_params" placeholder='{"key":"value"}'>{{ item["api_params"] }}</textarea>
+                    </label>
+                    <label>认证类型
+                        <select name="api_auth_type">
+                            <option value="" {% if not item['api_auth_type'] %}selected{% end %}>无认证</option>
+                            <option value="api_key" {% if item['api_auth_type'] == 'api_key' %}selected{% end %}>API Key</option>
+                            <option value="basic" {% if item['api_auth_type'] == 'basic' %}selected{% end %}>Basic Auth</option>
+                            <option value="bearer" {% if item['api_auth_type'] == 'bearer' %}selected{% end %}>Bearer Token</option>
+                        </select>
+                    </label>
+                    <label>认证配置(JSON)
+                        <textarea class="layui-textarea" name="api_auth_config" placeholder='{"api_key":"xxx"}'>{{ item["api_auth_config"] }}</textarea>
+                    </label>
+                    <label>响应模板
+                        <textarea class="layui-textarea" name="response_template" placeholder="数据卡片渲染模板">{{ item["response_template"] }}</textarea>
+                    </label>
+                </div>
+            </div>
+            <label style="grid-column:1/-1;">排序号
+                <input class="layui-input" name="sort_order" value="{{ item['sort_order'] }}" type="number">
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;">
+                <input type="checkbox" name="enabled" value="1" {% if item['enabled'] %}checked{% end %}>启用状态
+            </label>
+        </div>
+        <footer>
+            <button type="button" data-dialog-close>取消</button>
+            <button class="management-primary" type="submit">保存修改</button>
+        </footer>
+    </form>
+</dialog>
+
+<dialog class="management-dialog wide" id="preview-agent-{{ item['id'] }}">
+    <form method="post">
+        <header>
+            <h3>{{ item["name"] }} · 预览</h3>
+            <button type="button" data-dialog-close aria-label="关闭">×</button>
+        </header>
+        <div class="dialog-body" style="grid-template-columns:1fr;">
+            <div style="border:1px solid var(--border);border-radius:7px;padding:15px;background:#091b2c;">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+                    <span style="width:36px;height:36px;display:grid;place-items:center;border-radius:8px;background:#367bb7;font-size:18px;">
+                        <i class="layui-icon {{ item['icon'] }}"></i>
+                    </span>
+                    <div>
+                        <b style="display:block;font-size:14px;">{{ item["name"] }}</b>
+                        <small style="display:block;color:var(--muted);font-size:10px;">@{{ item["code"] }} · {{ "LLM模型" if item["type"] == "llm" else "API接口" }}</small>
+                    </div>
+                </div>
+                {% if item["description"] %}
+                <p style="margin:0;color:var(--muted);font-size:11px;line-height:1.6;">{{ item["description"] }}</p>
+                {% end %}
+                {% if item["type"] == "llm" %}
+                <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+                    <p style="margin:0 0 8px;font-size:10px;color:var(--muted);">模型信息</p>
+                    <div style="font-size:11px;color:#b9cede;">模型：{{ item["model_name"] or "未配置" }}</div>
+                    {% if item["prompt_template"] %}
+                    <div style="margin-top:8px;font-size:10px;color:#68859a;">
+                        <span style="color:var(--muted);">Prompt：</span>{{ item["prompt_template"][:50] }}{% if len(item["prompt_template"]) > 50 %}...{% end %}
+                    </div>
+                    {% end %}
+                    {% if item["skill_codes"] %}
+                    <div style="margin-top:4px;font-size:10px;color:#68859a;">
+                        <span style="color:var(--muted);">技能：</span>{{ item["skill_codes"] }}
+                    </div>
+                    {% end %}
+                    <div style="margin-top:4px;font-size:10px;color:#68859a;">
+                        <span style="color:var(--muted);">Crawl4ai：</span>{{ "已启用" if item["enable_crawl4ai"] else "未启用" }}
+                    </div>
+                </div>
+                {% end %}
+                {% if item["type"] == "api" %}
+                <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+                    <p style="margin:0 0 8px;font-size:10px;color:var(--muted);">API信息</p>
+                    <div style="font-size:11px;color:#b9cede;">{{ item["api_method"] }} {{ item["api_url"] or "未配置" }}</div>
+                    {% if item["response_template"] %}
+                    <div style="margin-top:8px;font-size:10px;color:#68859a;">
+                        <span style="color:var(--muted);">响应模板：</span>{{ item["response_template"][:50] }}{% if len(item["response_template"]) > 50 %}...{% end %}
+                    </div>
+                    {% end %}
+                </div>
+                {% end %}
+                <div style="margin-top:12px;padding:10px;border:1px dashed var(--border);border-radius:6px;background:rgba(75,143,202,.05);">
+                    <p style="margin:0;font-size:10px;color:var(--muted);">使用方式：在对话中输入 <code style="color:#4b8fca;">@{{ item["code"] }}</code> 即可调度该数字员工</p>
+                </div>
+            </div>
+        </div>
+        <footer>
+            <button type="button" data-dialog-close>关闭预览</button>
+        </footer>
+    </form>
+</dialog>
+{% end %}
+
+<script>
+    document.querySelectorAll('[data-type-panel]').forEach(panel => {
+        const container = panel.closest('[id^="agent-type-panels"]');
+        if (!container) return;
+        const updatePanels = () => {
+            container.querySelectorAll('[data-type-panel]').forEach(p => {
+                p.style.display = p.dataset.typePanel === container.dataset.type ? '' : 'none';
+            });
+        };
+        updatePanels();
+        container.parentElement.querySelector('select[name="type"]')?.addEventListener('change', (e) => {
+            container.dataset.type = e.target.value;
+            updatePanels();
+        });
+    });
+</script>
+{% end %}

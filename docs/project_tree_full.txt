@@ -1,0 +1,11 @@
+完整结构以项目当前目录为准。核心边界：
+
+- app.py：入口、路由、安全设置、启动初始化
+- config：可变配置和未来 LLM 配置
+- app/controllers：admin.py 实现四个管理模块，agent.py 实现数字员工管理模块，其余 Controller 负责认证、权限和响应
+- app/models：SQLite、用户 Repository、RBAC Repository 与 Agent Repository
+- app/templates：用户侧
+- app/templates/admin：管理侧（包含 agents.html 数字员工管理页面）
+- app/static/dist：本地第三方 UI 资源
+- docs：AI 协作约束、需求、模板和测试
+- test：用户、RBAC Repository 单元测试与 HTTP 集成测试

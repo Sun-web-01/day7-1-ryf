@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="layui-card">
+    <div class="layui-card-header">
+        <h2>模型引擎 - AI模型管理</h2>
+        <p class="subtitle">配置与管理大语言模型、向量模型与多模态模型</p>
+    </div>
+    <div class="layui-card-body">
+        <div class="panel-card">
+            <div class="panel-header">
+                <h3>模型列表</h3>
+                <button class="layui-btn layui-btn-primary" id="addModelBtn">新增模型</button>
+            </div>
+            <div class="search-bar">
+                <div class="layui-inline">
+                    <input type="text" id="keyword" placeholder="搜索模型名称或编码" class="layui-input" value="{{ keyword or '' }}">
+                </div>
+                <div class="layui-inline">
+                    <select id="type" class="layui-input">
+                        <option value="">全部类型</option>
+                        <option value="llm" {% if selected_type == 'llm' %}selected{% end %}>大语言模型</option>
+                        <option value="embedding" {% if selected_type == 'embedding' %}selected{% end %}>向量模型</option>
+                        <option value="image" {% if selected_type == 'image' %}selected{% end %}>图像模型</option>
+                    </select>
+                </div>
+                <div class="layui-inline">
+                    <select id="status" class="layui-input">
+                        <option value="">全部状态</option>
+                        <option value="enabled" {% if selected_status == 'enabled' %}selected{% end %}>启用</option>
+                        <option value="disabled" {% if selected_status == 'disabled' %}selected{% end %}>停用</option>
+                    </select>
+                </div>
+                <button class="layui-btn" id="searchBtn">搜索</button>
+            </div>
+            <table class="layui-table">
+                <thead>
+                    <tr>
+                        <th>编码</th>
+                        <th>名称</th>
+                        <th>类型</th>
+                        <th>提供商</th>
+                        <th>温度</th>
+                        <th>Token数</th>
+                        <th>默认</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for model in models %}
+                    <tr>
+                        <td>{{ model.code }}</td>
+                        <td>{{ model.name }}</td>
+                        <td>{{ '大语言' if model.model_type == 'llm' else '向量' if model.model_type == 'embedding' else '图像' }}</td>
+                        <td>{{ model.provider or '-' }}</td>
+                        <td>{{ model.temperature }}</td>
+                        <td>{{ model.max_tokens }}</td>
+                        <td>
+                            {% if model.is_default %}
+                            <span class="status-tag status-enabled">是</span>
+                            {% else %}
+                            <span class="status-tag status-disabled">否</span>
+                            {% end %}
+                        </td>
+                        <td>
+                            <span class="status-tag {% if model.status == 'enabled' %}status-enabled{% else %}status-disabled{% end %}">
+                                {{ '启用' if model.status == 'enabled' else '停用' }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="operation-btns">
+                                <a class="layui-btn layui-btn-xs" onclick="editModel({{ model.id }})">编辑</a>
+                                <a class="layui-btn layui-btn-xs" onclick="setDefault({{ model.id }})">设默认</a>
+                                <a class="layui-btn layui-btn-xs" onclick="toggleModel({{ model.id }})">
+                                    {{ '停用' if model.status == 'enabled' else '启用' }}
+                                </a>
+                                <a class="layui-btn layui-btn-xs layui-btn-danger" onclick="deleteModel({{ model.id }})">删除</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% end %}
+                    {% if not models %}
+                    <tr><td colspan="9" class="empty">暂无模型</td></tr>
+                    {% end %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="modelModal" class="layui-modal">
+    <div class="layui-modal-dialog">
+        <div class="layui-modal-header">
+            <h3 id="modelModalTitle">新增模型</h3>
+        </div>
+        <div class="layui-modal-body">
+            <form id="modelForm" class="layui-form">
+                <input type="hidden" name="action" id="modelAction">
+                <input type="hidden" name="model_id" id="modelId">
+                <div class="layui-form-item">
+                    <label class="layui-form-label">编码</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="code" id="modelCode" required placeholder="如: gpt_4o" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">名称</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="name" required placeholder="模型名称" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">模型类型</label>
+                    <div class="layui-input-block">
+                        <select name="model_type" class="layui-input">
+                            <option value="llm">大语言模型</option>
+                            <option value="embedding">向量模型</option>
+                            <option value="image">图像模型</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">提供商</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="provider" placeholder="如: OpenAI, Anthropic" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">API URL</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="api_url" placeholder="https://api.example.com/v1/chat/completions" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">API Key</label>
+                    <div class="layui-input-block">
+                        <input type="password" name="api_key" placeholder="sk-xxx" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">API Secret</label>
+                    <div class="layui-input-block">
+                        <input type="password" name="api_secret" placeholder="可选" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">上下文窗口</label>
+                    <div class="layui-input-block">
+                        <input type="number" name="context_window" value="4096" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">最大Token</label>
+                    <div class="layui-input-block">
+                        <input type="number" name="max_tokens" value="2048" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">温度</label>
+                    <div class="layui-input-block">
+                        <input type="number" step="0.1" name="temperature" value="0.7" min="0" max="2" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">描述</label>
+                    <div class="layui-input-block">
+                        <textarea name="description" placeholder="模型描述" class="layui-textarea"></textarea>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">排序</label>
+                    <div class="layui-input-block">
+                        <input type="number" name="sort_order" value="100" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item" id="modelStatusField">
+                    <label class="layui-form-label">状态</label>
+                    <div class="layui-input-block">
+                        <select name="status" class="layui-input">
+                            <option value="enabled">启用</option>
+                            <option value="disabled">停用</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item" id="modelDefaultField">
+                    <label class="layui-form-label">设为默认</label>
+                    <div class="layui-input-block">
+                        <input type="checkbox" name="is_default" value="1" lay-skin="switch">
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="layui-modal-footer">
+            <button class="layui-btn layui-btn-primary" onclick="closeModal('modelModal')">取消</button>
+            <button class="layui-btn" onclick="submitModelForm()">保存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function openModal(id) {
+    document.getElementById(id).style.display = 'block';
+}
+function closeModal(id) {
+    document.getElementById(id).style.display = 'none';
+}
+
+document.getElementById('addModelBtn').onclick = function() {
+    document.getElementById('modelModalTitle').textContent = '新增模型';
+    document.getElementById('modelAction').value = 'model_create';
+    document.getElementById('modelId').value = '';
+    document.getElementById('modelCode').disabled = false;
+    document.getElementById('modelStatusField').style.display = 'none';
+    document.getElementById('modelDefaultField').style.display = 'none';
+    document.getElementById('modelForm').reset();
+    openModal('modelModal');
+};
+
+function editModel(id) {
+    fetch('/admin/modules/models?action=get_model&id=' + id)
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('modelModalTitle').textContent = '编辑模型';
+            document.getElementById('modelAction').value = 'model_update';
+            document.getElementById('modelId').value = data.id;
+            document.getElementById('modelCode').value = data.code;
+            document.getElementById('modelCode').disabled = true;
+            document.getElementById('modelStatusField').style.display = 'block';
+            document.getElementById('modelDefaultField').style.display = 'block';
+            document.querySelector('#modelForm input[name="name"]').value = data.name;
+            document.querySelector('#modelForm select[name="model_type"]').value = data.model_type;
+            document.querySelector('#modelForm input[name="provider"]').value = data.provider;
+            document.querySelector('#modelForm input[name="api_url"]').value = data.api_url;
+            document.querySelector('#modelForm input[name="api_key"]').value = data.api_key;
+            document.querySelector('#modelForm input[name="api_secret"]').value = data.api_secret;
+            document.querySelector('#modelForm input[name="context_window"]').value = data.context_window;
+            document.querySelector('#modelForm input[name="max_tokens"]').value = data.max_tokens;
+            document.querySelector('#modelForm input[name="temperature"]').value = data.temperature;
+            document.querySelector('#modelForm textarea[name="description"]').value = data.description;
+            document.querySelector('#modelForm input[name="sort_order"]').value = data.sort_order;
+            document.querySelector('#modelForm select[name="status"]').value = data.status;
+            document.querySelector('#modelForm input[name="is_default"]').checked = data.is_default == 1;
+            openModal('modelModal');
+        });
+}
+
+function submitModelForm() {
+    const form = document.getElementById('modelForm');
+    const formData = new FormData(form);
+    fetch('/admin/modules/models', { method: 'POST', body: formData })
+        .then(() => location.reload());
+}
+
+function toggleModel(id) {
+    const form = new FormData();
+    form.append('action', 'model_toggle');
+    form.append('model_id', id);
+    fetch('/admin/modules/models', { method: 'POST', body: form })
+        .then(() => location.reload());
+}
+
+function setDefault(id) {
+    const form = new FormData();
+    form.append('action', 'model_default');
+    form.append('model_id', id);
+    fetch('/admin/modules/models', { method: 'POST', body: form })
+        .then(() => location.reload());
+}
+
+function deleteModel(id) {
+    if (confirm('确定删除该模型吗？')) {
+        const form = new FormData();
+        form.append('action', 'model_delete');
+        form.append('model_id', id);
+        fetch('/admin/modules/models', { method: 'POST', body: form })
+            .then(() => location.reload());
+    }
+}
+
+document.getElementById('searchBtn').onclick = function() {
+    const keyword = document.getElementById('keyword').value;
+    const type = document.getElementById('type').value;
+    const status = document.getElementById('status').value;
+    let url = '/admin/modules/models?';
+    if (keyword) url += 'q=' + encodeURIComponent(keyword) + '&';
+    if (type) url += 'type=' + type + '&';
+    if (status) url += 'status=' + status + '&';
+    location.href = url;
+};
+</script>
+{% end %}

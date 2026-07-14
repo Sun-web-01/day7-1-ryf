@@ -1,0 +1,16 @@
+DataFinderAgentOS/
+|-- app.py
+|-- requirements.txt
+|-- config/
+|   `-- settings.py
+|-- database/
+|-- app/
+|   |-- controllers/  (base.py / auth.py / home.py / admin.py / agent.py)
+|   |-- models/       (db.py / user.py / rbac.py / agent.py)
+|   |-- static/       (css / js / dist)
+|   `-- templates/
+|       |-- base.html / login.html / register.html / index.html
+|       `-- admin/    (base / login / index / users / roles / features / menus / module / agents)
+|-- docs/
+|-- skills/
+`-- test/

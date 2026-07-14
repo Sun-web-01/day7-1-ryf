@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="dashboard-header">
+        <h2>数智大屏</h2>
+        <p class="subtitle">实时呈现核心业务指标与数据洞察</p>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="stat-card">
+            <div class="stat-icon layui-icon layui-icon-file"></div>
+            <div class="stat-info">
+                <div class="stat-value">{{ file_stats.get('total', 0) }}</div>
+                <div class="stat-label">数据文件总数</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon layui-icon layui-icon-list"></div>
+            <div class="stat-info">
+                <div class="stat-value">{{ today_tasks }}</div>
+                <div class="stat-label">今日任务数</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon layui-icon layui-icon-check-circle"></div>
+            <div class="stat-info">
+                <div class="stat-value">{{ task_counts.get('completed', 0) }}</div>
+                <div class="stat-label">已完成任务</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon layui-icon layui-icon-warning-circle"></div>
+            <div class="stat-info">
+                <div class="stat-value">{{ task_counts.get('failed', 0) }}</div>
+                <div class="stat-label">失败任务</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard-row">
+        <div class="dashboard-panel">
+            <div class="panel-header">
+                <h3>核心指标监控</h3>
+            </div>
+            <div class="indicators-grid">
+                {% for indicator in indicators %}
+                <div class="indicator-card">
+                    <div class="indicator-header">
+                        <span class="indicator-name">{{ indicator.name }}</span>
+                        <span class="indicator-trend {% if indicator.trend == 'up' %}trend-up{% elif indicator.trend == 'down' %}trend-down{% else %}trend-stable{% end %}">
+                            {{ '↑' if indicator.trend == 'up' else '↓' if indicator.trend == 'down' else '→' }} {{ indicator.trend_value }}
+                        </span>
+                    </div>
+                    <div class="indicator-value">{{ indicator.display_value }}</div>
+                    <div class="indicator-unit">{{ indicator.unit }}</div>
+                </div>
+                {% end %}
+            </div>
+        </div>
+
+        <div class="dashboard-panel">
+            <div class="panel-header">
+                <h3>数据趋势分析</h3>
+            </div>
+            <div class="chart-container">
+                <canvas id="trendChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard-row">
+        <div class="dashboard-panel">
+            <div class="panel-header">
+                <h3>任务状态分布</h3>
+            </div>
+            <div class="chart-container">
+                <canvas id="taskChart"></canvas>
+            </div>
+        </div>
+
+        <div class="dashboard-panel">
+            <div class="panel-header">
+                <h3>文件状态统计</h3>
+            </div>
+            <div class="chart-container">
+                <canvas id="fileChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+var ctx1 = document.getElementById('trendChart').getContext('2d');
+new Chart(ctx1, {
+    type: 'line',
+    data: {
+        labels: {{ chart_data.categories|tojson }},
+        datasets: [
+            { label: '销售额', data: {{ chart_data.sales|tojson }}, borderColor: '#1890ff', tension: 0.4 },
+            { label: '访问量', data: {{ chart_data.visitors|tojson }}, borderColor: '#52c41a', tension: 0.4 },
+            { label: '订单数', data: {{ chart_data.orders|tojson }}, borderColor: '#faad14', tension: 0.4 }
+        ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+});
+
+var ctx2 = document.getElementById('taskChart').getContext('2d');
+new Chart(ctx2, {
+    type: 'doughnut',
+    data: {
+        labels: ['待执行', '执行中', '已完成', '失败'],
+        datasets: [{
+            data: [{{ task_counts.get('pending', 0) }}, {{ task_counts.get('running', 0) }}, {{ task_counts.get('completed', 0) }}, {{ task_counts.get('failed', 0) }}],
+            backgroundColor: ['#faad14', '#1890ff', '#52c41a', '#f5222d']
+        }]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+});
+
+var ctx3 = document.getElementById('fileChart').getContext('2d');
+new Chart(ctx3, {
+    type: 'bar',
+    data: {
+        labels: ['已上传', '已处理', '已归档'],
+        datasets: [{
+            data: [{{ file_stats.get('uploaded', 0) }}, {{ file_stats.get('processed', 0) }}, {{ file_stats.get('archived', 0) }}],
+            backgroundColor: ['#1890ff', '#52c41a', '#722ed1']
+        }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } } }
+});
+</script>
+{% end %}

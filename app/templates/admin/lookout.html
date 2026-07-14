@@ -1,0 +1,349 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="layui-card">
+    <div class="layui-card-header">
+        <h2>瞭望管理 - 城市运行指标</h2>
+        <p class="subtitle">汇聚城市运行指标与态势观察</p>
+    </div>
+    <div class="layui-card-body">
+        <div class="grid-panel">
+            <div class="grid-panel-left">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>指标类别</h3>
+                        <button class="layui-btn layui-btn-primary" id="addCategoryBtn">新增类别</button>
+                    </div>
+                    <table class="layui-table">
+                        <thead>
+                            <tr>
+                                <th>名称</th>
+                                <th>描述</th>
+                                <th>排序</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for cat in categories %}
+                            <tr>
+                                <td>{{ cat.name }}</td>
+                                <td>{{ cat.description or '-' }}</td>
+                                <td>{{ cat.sort_order }}</td>
+                                <td>
+                                    <a class="layui-btn layui-btn-xs" onclick="editCategory({{ cat.id }})">编辑</a>
+                                    <a class="layui-btn layui-btn-xs layui-btn-danger" onclick="deleteCategory({{ cat.id }})">删除</a>
+                                </td>
+                            </tr>
+                            {% end %}
+                            {% if not categories %}
+                            <tr><td colspan="4" class="empty">暂无类别</td></tr>
+                            {% end %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="grid-panel-right">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <h3>指标列表</h3>
+                        <button class="layui-btn layui-btn-primary" id="addIndicatorBtn">新增指标</button>
+                    </div>
+                    <div class="search-bar">
+                        <div class="layui-inline">
+                            <input type="text" id="keyword" placeholder="搜索指标名称或编码" class="layui-input" value="{{ keyword or '' }}">
+                        </div>
+                        <div class="layui-inline">
+                            <select id="category_id" class="layui-input">
+                                <option value="">全部类别</option>
+                                {% for cat in categories %}
+                                <option value="{{ cat.id }}" {% if selected_category_id == cat.id %}selected{% end %}>{{ cat.name }}</option>
+                                {% end %}
+                            </select>
+                        </div>
+                        <div class="layui-inline">
+                            <select id="status" class="layui-input">
+                                <option value="">全部状态</option>
+                                <option value="enabled" {% if selected_status == 'enabled' %}selected{% end %}>启用</option>
+                                <option value="disabled" {% if selected_status == 'disabled' %}selected{% end %}>停用</option>
+                            </select>
+                        </div>
+                        <button class="layui-btn" id="searchBtn">搜索</button>
+                    </div>
+                    <table class="layui-table">
+                        <thead>
+                            <tr>
+                                <th>编码</th>
+                                <th>名称</th>
+                                <th>类别</th>
+                                <th>单位</th>
+                                <th>类型</th>
+                                <th>状态</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for indicator in indicators %}
+                            <tr>
+                                <td>{{ indicator.code }}</td>
+                                <td>{{ indicator.name }}</td>
+                                <td>{{ indicator.category_name or '-' }}</td>
+                                <td>{{ indicator.unit or '-' }}</td>
+                                <td>{{ indicator.data_type }}</td>
+                                <td>
+                                    <span class="status-tag {% if indicator.status == 'enabled' %}status-enabled{% else %}status-disabled{% end %}">
+                                        {{ '启用' if indicator.status == 'enabled' else '停用' }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="operation-btns">
+                                        <a class="layui-btn layui-btn-xs" onclick="editIndicator({{ indicator.id }})">编辑</a>
+                                        <a class="layui-btn layui-btn-xs" onclick="toggleIndicator({{ indicator.id }})">
+                                            {{ '停用' if indicator.status == 'enabled' else '启用' }}
+                                        </a>
+                                        <a class="layui-btn layui-btn-xs layui-btn-danger" onclick="deleteIndicator({{ indicator.id }})">删除</a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% end %}
+                            {% if not indicators %}
+                            <tr><td colspan="7" class="empty">暂无指标</td></tr>
+                            {% end %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="categoryModal" class="layui-modal">
+    <div class="layui-modal-dialog">
+        <div class="layui-modal-header">
+            <h3 id="categoryModalTitle">新增类别</h3>
+        </div>
+        <div class="layui-modal-body">
+            <form id="categoryForm" class="layui-form">
+                <input type="hidden" name="action" id="categoryAction">
+                <input type="hidden" name="category_id" id="categoryId">
+                <div class="layui-form-item">
+                    <label class="layui-form-label">名称</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="name" required placeholder="类别名称" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">描述</label>
+                    <div class="layui-input-block">
+                        <textarea name="description" placeholder="类别描述" class="layui-textarea"></textarea>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">排序</label>
+                    <div class="layui-input-block">
+                        <input type="number" name="sort_order" value="100" class="layui-input">
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="layui-modal-footer">
+            <button class="layui-btn layui-btn-primary" onclick="closeModal('categoryModal')">取消</button>
+            <button class="layui-btn" onclick="submitCategoryForm()">保存</button>
+        </div>
+    </div>
+</div>
+
+<div id="indicatorModal" class="layui-modal">
+    <div class="layui-modal-dialog">
+        <div class="layui-modal-header">
+            <h3 id="indicatorModalTitle">新增指标</h3>
+        </div>
+        <div class="layui-modal-body">
+            <form id="indicatorForm" class="layui-form">
+                <input type="hidden" name="action" id="indicatorAction">
+                <input type="hidden" name="indicator_id" id="indicatorId">
+                <div class="layui-form-item">
+                    <label class="layui-form-label">编码</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="code" id="indicatorCode" required placeholder="如: city_temp" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">名称</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="name" required placeholder="指标名称" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">类别</label>
+                    <div class="layui-input-block">
+                        <select name="category_id" class="layui-input">
+                            <option value="">无</option>
+                            {% for cat in categories %}
+                            <option value="{{ cat.id }}">{{ cat.name }}</option>
+                            {% end %}
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">单位</label>
+                    <div class="layui-input-block">
+                        <input type="text" name="unit" placeholder="如: °C, %" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">数据类型</label>
+                    <div class="layui-input-block">
+                        <select name="data_type" class="layui-input">
+                            <option value="number">数字</option>
+                            <option value="percentage">百分比</option>
+                            <option value="currency">货币</option>
+                            <option value="text">文本</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">描述</label>
+                    <div class="layui-input-block">
+                        <textarea name="description" placeholder="指标描述" class="layui-textarea"></textarea>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">排序</label>
+                    <div class="layui-input-block">
+                        <input type="number" name="sort_order" value="100" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item" id="statusField">
+                    <label class="layui-form-label">状态</label>
+                    <div class="layui-input-block">
+                        <select name="status" class="layui-input">
+                            <option value="enabled">启用</option>
+                            <option value="disabled">停用</option>
+                        </select>
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="layui-modal-footer">
+            <button class="layui-btn layui-btn-primary" onclick="closeModal('indicatorModal')">取消</button>
+            <button class="layui-btn" onclick="submitIndicatorForm()">保存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function openModal(id) {
+    document.getElementById(id).style.display = 'block';
+}
+function closeModal(id) {
+    document.getElementById(id).style.display = 'none';
+}
+
+document.getElementById('addCategoryBtn').onclick = function() {
+    document.getElementById('categoryModalTitle').textContent = '新增类别';
+    document.getElementById('categoryAction').value = 'category_create';
+    document.getElementById('categoryId').value = '';
+    document.getElementById('categoryForm').reset();
+    openModal('categoryModal');
+};
+
+function editCategory(id) {
+    fetch('/admin/modules/lookout?action=get_category&id=' + id)
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('categoryModalTitle').textContent = '编辑类别';
+            document.getElementById('categoryAction').value = 'category_update';
+            document.getElementById('categoryId').value = data.id;
+            document.querySelector('#categoryForm input[name="name"]').value = data.name;
+            document.querySelector('#categoryForm textarea[name="description"]').value = data.description;
+            document.querySelector('#categoryForm input[name="sort_order"]').value = data.sort_order;
+            openModal('categoryModal');
+        });
+}
+
+function submitCategoryForm() {
+    const form = document.getElementById('categoryForm');
+    const formData = new FormData(form);
+    fetch('/admin/modules/lookout', { method: 'POST', body: formData })
+        .then(() => location.reload());
+}
+
+function deleteCategory(id) {
+    if (confirm('确定删除该类别吗？')) {
+        const form = new FormData();
+        form.append('action', 'category_delete');
+        form.append('category_id', id);
+        fetch('/admin/modules/lookout', { method: 'POST', body: form })
+            .then(() => location.reload());
+    }
+}
+
+document.getElementById('addIndicatorBtn').onclick = function() {
+    document.getElementById('indicatorModalTitle').textContent = '新增指标';
+    document.getElementById('indicatorAction').value = 'indicator_create';
+    document.getElementById('indicatorId').value = '';
+    document.getElementById('indicatorCode').disabled = false;
+    document.getElementById('statusField').style.display = 'none';
+    document.getElementById('indicatorForm').reset();
+    openModal('indicatorModal');
+};
+
+function editIndicator(id) {
+    fetch('/admin/modules/lookout?action=get_indicator&id=' + id)
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('indicatorModalTitle').textContent = '编辑指标';
+            document.getElementById('indicatorAction').value = 'indicator_update';
+            document.getElementById('indicatorId').value = data.id;
+            document.getElementById('indicatorCode').value = data.code;
+            document.getElementById('indicatorCode').disabled = true;
+            document.getElementById('statusField').style.display = 'block';
+            document.querySelector('#indicatorForm input[name="name"]').value = data.name;
+            document.querySelector('#indicatorForm select[name="category_id"]').value = data.category_id || '';
+            document.querySelector('#indicatorForm input[name="unit"]').value = data.unit;
+            document.querySelector('#indicatorForm select[name="data_type"]').value = data.data_type;
+            document.querySelector('#indicatorForm textarea[name="description"]').value = data.description;
+            document.querySelector('#indicatorForm input[name="sort_order"]').value = data.sort_order;
+            document.querySelector('#indicatorForm select[name="status"]').value = data.status;
+            openModal('indicatorModal');
+        });
+}
+
+function submitIndicatorForm() {
+    const form = document.getElementById('indicatorForm');
+    const formData = new FormData(form);
+    fetch('/admin/modules/lookout', { method: 'POST', body: formData })
+        .then(() => location.reload());
+}
+
+function toggleIndicator(id) {
+    const form = new FormData();
+    form.append('action', 'indicator_toggle');
+    form.append('indicator_id', id);
+    fetch('/admin/modules/lookout', { method: 'POST', body: form })
+        .then(() => location.reload());
+}
+
+function deleteIndicator(id) {
+    if (confirm('确定删除该指标吗？')) {
+        const form = new FormData();
+        form.append('action', 'indicator_delete');
+        form.append('indicator_id', id);
+        fetch('/admin/modules/lookout', { method: 'POST', body: form })
+            .then(() => location.reload());
+    }
+}
+
+document.getElementById('searchBtn').onclick = function() {
+    const keyword = document.getElementById('keyword').value;
+    const category_id = document.getElementById('category_id').value;
+    const status = document.getElementById('status').value;
+    let url = '/admin/modules/lookout?';
+    if (keyword) url += 'q=' + encodeURIComponent(keyword) + '&';
+    if (category_id) url += 'category_id=' + category_id + '&';
+    if (status) url += 'status=' + status + '&';
+    location.href = url;
+};
+</script>
+{% end %}
